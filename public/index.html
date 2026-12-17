@@ -1,0 +1,103 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GeoStart</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#071426;color:white;font-family:Arial,sans-serif}
+header{padding:18px;background:#102744;display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;color:#55c7ff}
+main{max-width:1000px;margin:auto;padding:20px}
+.card{background:#122b49;padding:20px;border-radius:16px;margin:15px 0}
+input,button{padding:13px;border:0;border-radius:9px;font-size:16px}
+input{background:#eaf3ff;width:100%;margin:8px 0}
+button{background:#1689e8;color:white;font-weight:bold;cursor:pointer;margin:5px}
+button:hover{background:#0868bd}
+#game{display:none}
+#map{height:360px;border-radius:12px;overflow:hidden}
+iframe{width:100%;height:360px;border:0;border-radius:12px}
+.small{color:#b8cce2}
+</style>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+<header>
+<h1>🌍 GeoStart</h1>
+<span>Multiplayer Edition</span>
+</header>
+<main>
+<section id="login" class="card">
+<h2>Willkommen bei GeoStart!</h2>
+<p class="small">Spiele gemeinsam mit bis zu 20 Personen.</p>
+<input id="name" placeholder="Dein Spielername">
+<input id="room" value="GEO2026" placeholder="Raumcode">
+<button onclick="join()">Spiel beitreten</button>
+<p id="message"></p>
+</section>
+
+<section id="game">
+<div class="card">
+<h2>Deine Runde</h2>
+<p>Raum: GEO2026 · <span id="status">Warte auf Start</span></p>
+<h3>Leben: <span id="lives">6.000</span> / 6.000</h3>
+<h3>Punkte: <span id="score">0</span></h3>
+</div>
+<div class="card">
+<h2>📍 Street View</h2>
+<iframe id="street" src="https://www.google.com/maps/embed?pb=!1m0"></iframe>
+<p class="small">Die Street-View-Ansicht wird vom Server für jede Runde bereitgestellt.</p>
+</div>
+<div class="card">
+<h2>🗺️ Deine Vermutung</h2>
+<div id="map"></div>
+<button onclick="sendGuess()">Vermutung abgeben</button>
+<p id="guessText">Wähle einen Ort auf der Karte.</p>
+</div>
+<div class="card">
+<h2>🏆 Rangliste</h2>
+<div id="players">Noch keine Spielerdaten.</div>
+</div>
+</section>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let socket, map, marker, guess=null;
+function join(){
+ const n=document.getElementById('name').value.trim();
+ const r=document.getElementById('room').value.trim();
+ if(!n||!r){document.getElementById('message').textContent='Bitte Name und Raumcode eingeben.';return;}
+ socket=io();
+ socket.emit('joinGame',{name:n,room:r});
+ socket.on('joinSuccess',()=>{
+  document.getElementById('login').style.display='none';
+  document.getElementById('game').style.display='block';
+  initMap();
+ });
+ socket.on('errorMessage',m=>document.getElementById('message').textContent=m);
+ socket.on('state',s=>update(s));
+}
+function initMap(){
+ map=L.map('map').setView([20,0],2);
+ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+ map.on('click',e=>{
+  guess=e.latlng;
+  if(marker)map.removeLayer(marker);
+  marker=L.marker(e.latlng).addTo(map);
+  document.getElementById('guessText').textContent='Deine Auswahl: '+guess.lat.toFixed(3)+', '+guess.lng.toFixed(3);
+ });
+}
+function sendGuess(){
+ if(!guess){alert('Bitte zuerst einen Ort auswählen.');return;}
+ socket.emit('makeGuess',{lat:guess.lat,lng:guess.lng});
+}
+function update(s){
+ if(!s)return;
+ if(s.players)document.getElementById('players').innerHTML=s.players.map(p=>p.name+' – '+p.lives+' Leben – '+p.score+' Punkte').join('<br>');
+}
+</script>
+</body>
+</html>
